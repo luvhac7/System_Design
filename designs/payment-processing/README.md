@@ -6,20 +6,38 @@ Assume millions of payment intents/day with bursts during sales. Process authori
 
 ```mermaid
 flowchart LR
-  C[Customer] --> UI[Hosted payment fields]
-  UI --> PSP[PCI-compliant PSP]
-  C --> API[Payment API]
-  API --> ORCH[Payment orchestrator]
-  ORCH --> DB[(Intent and idempotency DB)]
+  subgraph Customer["Customer device - untrusted"]
+    C[Customer]
+  end
+  subgraph CardBoundary["PCI card-data boundary"]
+    UI[Hosted payment fields]
+    PSP[PCI-compliant PSP]
+    UI --> PSP
+  end
+  subgraph Merchant["Merchant-controlled environment"]
+    API[Payment API]
+    ORCH[Payment orchestrator]
+    DB[(Intent and idempotency DB)]
+    WH[Webhook receiver]
+    K[Durable event queue]
+    LEDGER[(Append-only double-entry ledger)]
+    OUT[Outbox]
+    ORD[Merchant order service]
+    REC[Reconciliation jobs]
+    API --> ORCH
+    ORCH --> DB
+    WH --> K
+    K --> ORCH
+    ORCH --> LEDGER
+    ORCH --> OUT
+    OUT --> ORD
+    REC --> LEDGER
+  end
+  C --> UI
+  C --> API
   ORCH --> PSP
-  PSP -->|signed webhook| WH[Webhook receiver]
-  WH --> K[Durable event queue]
-  K --> ORCH
-  ORCH --> LEDGER[(Append-only double-entry ledger)]
-  ORCH --> OUT[Outbox]
-  OUT --> ORD[Merchant order service]
-  REC[Reconciliation jobs] --> PSP
-  REC --> LEDGER
+  PSP -->|signed webhook| WH
+  REC --> PSP
 ```
 
 Only the browser-to-PSP hosted fields and the PSP itself handle card entry. Internal services exchange opaque PSP tokens and payment references. Webhooks are untrusted until signature, timestamp, and replay checks pass.
